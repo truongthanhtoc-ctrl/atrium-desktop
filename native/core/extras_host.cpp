@@ -54,7 +54,8 @@ LRESULT CALLBACK ExtrasHost::Proc(HWND h, UINT m, WPARAM w, LPARAM l)
         return 0;
     }
     if (self && m == WM_STACKS_READY) {
-        self->stacks_.Refresh();
+        for (const auto& stack : self->stacks_)
+            stack->popup.Refresh();
         return 0;
     }
     if (self && m == WM_MEDIA_WAKE) {
@@ -71,8 +72,7 @@ ExtrasHost::ExtrasHost(HINSTANCE instance, AppCatalog& catalog, ForEachBar forBa
       feed_(std::make_shared<MusicFeed>()),
       launchpad_(instance, catalog),
       card_(instance),
-      stackModel_(host_, WM_STACKS_READY),
-      stacks_(instance, stackModel_)
+      instance_(instance)
 {
     card_.SetFeed(feed_);
     card_.onCommand = [this](MediaCommand command, int64_t positionUs) {
@@ -80,10 +80,6 @@ ExtrasHost::ExtrasHost(HINSTANCE instance, AppCatalog& catalog, ForEachBar forBa
             media_->Command(command, positionUs);
     };
     card_.onClose = [this] { UpdateSampling(); };
-    stacks_.onManageFolders = [this] {
-        if (onOpenSettings)
-            onOpenSettings(L"stacks");
-    };
 }
 
 ExtrasHost::~ExtrasHost()
@@ -133,18 +129,33 @@ void ExtrasHost::Apply(const Settings& s, float radius)
     feed_->playing.store(musicOn_ && last_.active && last_.state == MediaPlaybackState::Playing, std::memory_order_relaxed);
     if (motionChanged || rhythmChanged)
         WakeMusic();
-    const bool stacksChanged =
-        !stacksCached_ || stacksOn_ != s.showFolderStacks || lastFolderStacks_ != s.folderStacks || lastFolderStackFiles_ != s.folderStackFiles;
+    const bool stacksChanged = !stacksCached_ || stacksOn_ != s.showFolderStacks || lastFolderStacks_ != s.folderStacks ||
+                               lastFolderStackFiles_ != s.folderStackFiles || lastStackGroups_ != s.folderStackGroups;
     stacksCached_ = true;
     stacksOn_ = s.showFolderStacks;
     lastFolderStacks_ = s.folderStacks;
     lastFolderStackFiles_ = s.folderStackFiles;
-    stacks_.SetOptions(s.folderStackLayout != L"column", size_t(s.folderStackMax));
-    if (stacksChanged)
-        stackModel_.SetFolders(stacksOn_ ? s.folderStacks : std::vector<std::wstring>{}, stacksOn_ ? s.folderStackFiles : std::vector<std::wstring>{},
-                               96); // read once at a size every scale draws from
-    if (!stacksOn_)
-        stacks_.Close();
+    lastStackGroups_ = s.folderStackGroups;
+    if (stacksChanged) {
+        stacks_.clear();
+        lastStackKey_.clear();
+        if (stacksOn_) {
+            for (auto entry : FolderStackEntries(s)) {
+                auto stack = std::make_unique<StackHost>(instance_, host_, WM_STACKS_READY, std::move(entry));
+                stack->model.SetFolders(stack->entry.group.folders, stack->entry.group.files, 96);
+                stack->popup.onManageFolders = [this] {
+                    if (onOpenSettings)
+                        onOpenSettings(L"stacks");
+                };
+                stacks_.push_back(std::move(stack));
+            }
+        }
+    }
+    for (const auto& stack : stacks_) {
+        stack->popup.SetOptions(s.folderStackLayout != L"column", size_t(s.folderStackMax));
+        stack->popup.SetTitle(stack->entry.name);
+        stack->popup.SetRadius(radius);
+    }
     launchpadOn_ = s.showLaunchpad;
     launchpad_.SetTint(s.launchpadMaterial == L"tint");
     launchpad_.SetFullscreen(s.launchpadLayout == L"fullscreen");
@@ -154,7 +165,6 @@ void ExtrasHost::Apply(const Settings& s, float radius)
     PrewarmLaunchpad();
     card_.SetRadius(radius);
     launchpad_.SetRadius(radius);
-    stacks_.SetRadius(radius);
 }
 
 void ExtrasHost::ConfigureBar(Bar& bar)
@@ -171,7 +181,8 @@ void ExtrasHost::OnBarRetiring(const Bar* bar)
     lastBar_ = nullptr;
     launchpad_.Close(false);
     card_.Close();
-    stacks_.Close();
+    for (const auto& stack : stacks_)
+        stack->popup.Close();
     UpdateSampling();
 }
 
@@ -217,13 +228,22 @@ void ExtrasHost::Click(Bar& bar, const std::wstring& key, RECT entry)
         }
         lastBar_ = &bar;
         card_.Open(entry, bar.BarRect());
-    } else if (key == L"#stacks") {
-        if (sameBar && (stacks_.Visible() || JustClosed(stacks_, sameBar))) {
-            stacks_.Close();
-            return;
+    } else if (IsStackEntry(key)) {
+        for (const auto& stack : stacks_) {
+            if (stack->entry.key != key)
+                continue;
+            if (sameBar && key == lastStackKey_ && (stack->popup.Visible() || JustClosed(stack->popup, sameBar))) {
+                stack->popup.Close();
+                return;
+            }
+            for (const auto& other : stacks_)
+                if (other != stack)
+                    other->popup.Close();
+            lastBar_ = &bar;
+            lastStackKey_ = key;
+            stack->popup.Open(entry, bar.BarRect());
+            break;
         }
-        lastBar_ = &bar;
-        stacks_.Open(entry, bar.BarRect());
     } else {
         return;
     }
@@ -280,15 +300,25 @@ void ExtrasHost::ClosePopups()
     lastBar_ = nullptr;
     launchpad_.Close(false);
     card_.Close();
-    stacks_.Close();
+    for (const auto& stack : stacks_)
+        stack->popup.Close();
     UpdateSampling();
 }
 
-bool ExtrasHost::AnyPopupVisible() const { return launchpad_.Visible() || card_.Visible() || stacks_.Visible(); }
+bool ExtrasHost::AnyPopupVisible() const
+{
+    if (launchpad_.Visible() || card_.Visible())
+        return true;
+    for (const auto& stack : stacks_)
+        if (stack->popup.Visible())
+            return true;
+    return false;
+}
 
 void ExtrasHost::Shutdown()
 {
     ClosePopups();
+    stacks_.clear();
     media_.reset();
 }
 

@@ -168,8 +168,8 @@ public sealed partial class MainWindow
 
         private StackItem[] Items()
         {
-            var folders = M.CurrentSettings.FolderStacks;
-            var files = M.CurrentSettings.FolderStackFiles;
+            var folders = M.StackItems(isFile: false);
+            var files = M.StackItems(isFile: true);
             var configured = folders.Select(p => (Path: p, DefaultIsFile: false))
                 .Concat(files.Select(p => (Path: p, DefaultIsFile: true)))
                 .Select(entry =>
@@ -190,7 +190,8 @@ public sealed partial class MainWindow
             return [.. items.Take(Math.Clamp(M.CurrentSettings.FolderStackMax, 4, 24)).Take(7)];
         }
 
-        private bool Fan => M.CurrentSettings.FolderStackLayout != "column";
+        private bool Fan => M.CurrentSettings.FolderStackLayout != "column" &&
+            M.StackItems(isFile: false).Count + M.StackItems(isFile: true).Count <= Math.Min(M.CurrentSettings.FolderStackMax, 8);
         protected override bool IsOpen =>
             M.CurrentSettings.ShowFolderStacks || M.CurrentSettings.FolderStacks.Count > 0 || M.CurrentSettings.FolderStackFiles.Count > 0;
         protected override Size PopupSize => Fan ? new Size(360, Gap + Icon + 6 * StepY + Margin) : new Size(ColumnW, 2 * ColumnPad + 5 * RowH);

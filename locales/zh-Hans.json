@@ -1120,6 +1120,19 @@
   "Show start button on the taskbar": "在任务栏显示开始按钮",
   "Hide app names": "隐藏应用名称",
   "Hide app names in Start menu": "在开始菜单中隐藏应用名称",
-  "Hide app names in Launchpad": "在启动台中隐藏应用名称"
+  "Hide app names in Launchpad": "在启动台中隐藏应用名称",
+  "Stack group": "堆栈分组",
+  "New stack…": "新建堆栈…",
+  "Rename…": "重命名…",
+  "Remove group…": "移除分组…",
+  "Group name": "分组名称",
+  "Ungrouped": "未分组",
+  "Move to": "移至分组",
+  "Fan threshold": "扇形展开上限",
+  "Give each category its own taskbar icon. Choose a group to manage its folders and files.": "每个分类都有独立的任务栏图标。选择分组后，管理其中的文件夹和文件。",
+  "Long stacks use a compact list. Scroll or use the arrows to see every item.": "项目较多时自动使用紧凑列表。滚动鼠标或点击箭头即可查看全部项目。",
+  "Its items will return to Ungrouped. Files on disk stay in place.": "组内收藏将移回“未分组”，磁盘上的文件保持原位。",
+  "Ungrouped is full. Move some items to another group first.": "“未分组”已满，请先将部分收藏移至其他分组。",
+  "%d–%d of %d": "第 %d–%d 项，共 %d 项"
  }
 }

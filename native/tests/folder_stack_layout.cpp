@@ -1,4 +1,5 @@
 #include "ui/folder_stack_layout.h"
+#include "folder_stack_groups.h"
 
 #include <cmath>
 #include <iostream>
@@ -116,6 +117,26 @@ int main()
     const auto edgeColumn = ColumnPlacement(kBar, RECT{1880, 1015, 1920, 1065}, kWork, 1.f, BarEdge::Bottom, 3);
     Require(edgeColumn.window.right <= kWork.right - 12, "the column keeps off the display's edge");
     Require(ColumnPlacement(kBar, entry, kWork, 1.f, BarEdge::Bottom, 100).window.top >= kWork.top, "a long column ends at the work area's top");
+
+    const auto compact = ColumnPlacement(kBar, entry, kWork, 1.f, BarEdge::Bottom, 8, 32, 30, true);
+    Require(compact.items.size() == 8 && compact.items.front().label.top < compact.items.back().label.top,
+            "compact list reads top to bottom with a separate header and footer");
+    Require(compact.window.bottom - compact.window.top == 430, "eight rows stay in a compact 430 DIP panel");
+    const auto scaled = ColumnPlacement(RECT{0, 520, 900, 610}, RECT{800, 520, 880, 610}, RECT{0, 0, 900, 520}, 1.5f, BarEdge::Bottom, 8, 32, 30, true);
+    Require(scaled.items.size() < 8 && scaled.window.top >= 0, "high DPI reduces the viewport to fit available height");
+    Require(StackScrollOffset(0, -3, 64, 8) == 0 && StackScrollOffset(0, 100, 64, 8) == 56,
+            "wheel and page buttons clamp at both ends without dropping saved items");
+    Require(StackSelectionOffset(0, 63, 64, 8) == 56 && StackSelectionOffset(56, 0, 64, 8) == 0,
+            "End and Home reveal the selected item across the complete stack");
+    Require(StackScrollOffset(56, 0, 3, 8) == 0 && StackSelectionOffset(3, 0, 0, 0) == 0, "shrinking and empty models cannot leave a stale viewport");
+    Settings s;
+    Require(FolderStackEntries(s).size() == 1, "legacy settings retain their empty entry");
+    s.folderStackGroups.push_back({L"Office", {L"C:\\Docs"}, {}});
+    Require(FolderStackEntries(s).size() == 1 && FolderStackEntries(s)[0].key == L"#stacks:0", "empty legacy entry stays hidden with named groups");
+    s.folderStacks.push_back(L"C:\\Projects");
+    const auto entries = FolderStackEntries(s);
+    Require(entries.size() == 2 && entries[0].key == L"#stacks" && entries[1].group.folders == std::vector<std::wstring>{L"C:\\Docs"},
+            "old favorites and named stacks are distinct entries with independent contents");
 
     std::cout << (g_failures ? "folder_stack_layout: FAILED" : "folder_stack_layout: ok") << '\n';
     return g_failures ? 1 : 0;

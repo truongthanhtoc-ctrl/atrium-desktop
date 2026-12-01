@@ -17,6 +17,12 @@ namespace atrium {
 // The control centre's optional modules (controlModules), in the settings app's order.
 inline constexpr const wchar_t* kControlModules[] = {L"stage", L"energysaver", L"darkmode", L"hotspot", L"dnd", L"airplane"};
 
+struct FolderStackGroup {
+    std::wstring name;
+    std::vector<std::wstring> folders, files;
+    bool operator==(const FolderStackGroup&) const = default;
+};
+
 struct Settings {
     static constexpr int kVersion = 2; // 2: Windows notifications on by default (v1 files are migrated)
 
@@ -79,6 +85,7 @@ struct Settings {
     std::wstring folderStackLayout = L"fan";   // fan | column
     int folderStackMax = 8;          // 4..24
     std::vector<std::wstring> folderStacks;    // folder paths (max 32)
+    std::vector<FolderStackGroup> folderStackGroups; // up to five named entries, plus the original stack
     std::vector<std::wstring> folderStackFiles; // file paths (max 32)
     // The interface language of the bar, its popups, the widgets and the settings app.
     // auto follows Windows' UI language (Chinese -> zh, anything else -> en).

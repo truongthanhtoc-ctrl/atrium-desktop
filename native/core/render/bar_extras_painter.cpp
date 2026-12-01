@@ -48,7 +48,7 @@ bool BarExtrasPainter::Draw(const std::wstring& key, ID2D1DeviceContext2* d2d, D
         DrawLaunchpad(d2d, r, brush, faded);
     else if (key == L"#music")
         DrawMusic(d2d, r, bars, brush, faded);
-    else if (key == L"#stacks")
+    else if (key == L"#stacks" || key.starts_with(L"#stacks:"))
         DrawStacks(d2d, r, brush, faded);
     else
         return false;

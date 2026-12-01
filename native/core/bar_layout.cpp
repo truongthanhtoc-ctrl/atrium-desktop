@@ -2,6 +2,7 @@
 // scene/hit-target building with icon caching, and window/AppBar placement.
 #include "bar.h"
 #include "bar_entries.h"
+#include "folder_stack_groups.h"
 
 #include "clock.h"
 #include "render/ui_font.h"
@@ -258,7 +259,8 @@ Bar::LayoutMetrics Bar::ComputeLayoutMetrics(const RelayoutTarget& target)
     const int statusExtra = st.statusStyle == L"icons" ? int(std::lround(m.icon * 1.3f)) : 0;
     // Show Desktop: a narrow slot at the bar's right end, a thin line in it, as the system taskbar's.
     m.deskW = m.showDesktop ? std::max(Px(10, s), int(std::lround(m.icon * 0.45))) : 0;
-    const int rightPlates = int(m.showStacks) + int(m.showTray) + int(m.showIme) + int(m.showStatus) + int(m.showMusic) + int(m.showNotifications);
+    const int rightPlates = (m.showStacks ? int(FolderStackEntries(st).size()) : 0) + int(m.showTray) + int(m.showIme) + int(m.showStatus) + int(m.showMusic) +
+                            int(m.showNotifications);
     m.rightCount = rightPlates + int(m.clockW != 0) + int(m.showDesktop);
     m.groupGap = m.rightCount ? m.sepGap : 0;
 
@@ -385,14 +387,15 @@ void Bar::BuildLayoutScene(const RelayoutTarget& target, const LayoutMetrics& m)
         cursor -= m.gap;
         return left;
     };
-    std::array<RightEntry, 8> right{{{kDesktopKey, m.deskW, L"", m.showDesktop},
-                                     {kNotifyKey, m.plate, dnd_ ? L"\uE7ED" : L"\uEA8F", m.showNotifications},
-                                     {kClockKey, m.clockW, L"", m.clockW != 0},
-                                     {kMusicKey, m.plate, L"", m.showMusic},
-                                     {kStatusKey, m.statusW, L"", m.showStatus},
-                                     {kImeKey, m.plate, L"", m.showIme},
-                                     {kTrayKey, m.plate, L"\uE70E", m.showTray},
-                                     {kStacksKey, m.plate, L"", m.showStacks}}};
+    std::vector<RightEntry> right{{kDesktopKey, m.deskW, L"", m.showDesktop}, {kNotifyKey, m.plate, dnd_ ? L"\uE7ED" : L"\uEA8F", m.showNotifications},
+                                  {kClockKey, m.clockW, L"", m.clockW != 0},  {kMusicKey, m.plate, L"", m.showMusic},
+                                  {kStatusKey, m.statusW, L"", m.showStatus}, {kImeKey, m.plate, L"", m.showIme},
+                                  {kTrayKey, m.plate, L"\uE70E", m.showTray}};
+    if (m.showStacks) {
+        const auto stacks = FolderStackEntries(settings_);
+        for (auto it = stacks.rbegin(); it != stacks.rend(); ++it)
+            right.push_back({it->key, m.plate, L"", true});
+    }
     for (auto& e : right)
         e.left = rightSlot(e.width, e.shown);
     const int rightLeft = m.rightCount ? cursor + m.gap : m.insetX + m.barW - m.pad;

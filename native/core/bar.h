@@ -248,7 +248,7 @@ private:
     void ClickEntry(const std::wstring& key);
     // The right-hand group (Relayout): each entry from the bar's end leftwards, and the metrics they share.
     struct RightEntry {
-        const wchar_t* key;
+        std::wstring key;
         int width;
         const wchar_t* glyph;
         bool shown;
@@ -258,7 +258,7 @@ private:
         int plate, gap, icon, hitTop, hitBottom, barEnd;
         float plateTop, iconTop;
     };
-    void PlaceRight(BarScene& scene, const std::array<RightEntry, 8>& right, const EntryMetrics& m, float timePx, float datePx);
+    void PlaceRight(BarScene& scene, const std::vector<RightEntry>& right, const EntryMetrics& m, float timePx, float datePx);
     void BeginDrag(POINT pt);
     void UpdateDrag(POINT pt);
     void EndDrag(bool commit);

@@ -20,6 +20,8 @@ constexpr double kCloseMs = 170, kCloseStaggerMs = 12;
 constexpr double kRowMs = 240, kRowStaggerMs = 14;
 constexpr UINT_PTR kCloseTimer = 0x5354;
 constexpr int kManage = -2;
+constexpr int kPrevious = -3, kNext = -4;
+constexpr float kHeader = 32, kFooter = 30;
 
 D2D1_COLOR_F Alpha(D2D1_COLOR_F c, float a) { return D2D1::ColorF(c.r, c.g, c.b, c.a * a); }
 bool In(const D2D1_RECT_F& r, float x, float y) { return x >= r.left && x < r.right && y >= r.top && y < r.bottom; }
@@ -48,9 +50,9 @@ void FolderStackPopup::Open(RECT entry, RECT bar)
 {
     entry_ = entry;
     bar_ = bar;
-    folders_ = model_.Snapshot();
-    if (folders_.size() > maxVisible_)
-        folders_.resize(maxVisible_);
+    ReadFolders();
+    offset_ = 0;
+    wheelDelta_ = 0;
     KillTimer(surface_.Hwnd(), kCloseTimer);
     closing_ = false;
     hover_ = pressed_ = sel_ = -1;
@@ -82,8 +84,6 @@ void FolderStackPopup::Refresh()
     if (!surface_.Visible() || closing_)
         return;
     std::vector<StackFolder> next = model_.Snapshot();
-    if (next.size() > maxVisible_)
-        next.resize(maxVisible_);
     const bool same = next.size() == folders_.size() && std::ranges::equal(next, folders_, [](const StackFolder& a, const StackFolder& b) {
                           return a.path == b.path && a.name == b.name && a.isFile == b.isFile;
                       });
@@ -97,6 +97,21 @@ void FolderStackPopup::Refresh()
     surface_.Invalidate();
 }
 
+void FolderStackPopup::ReadFolders() { folders_ = model_.Snapshot(); }
+
+void FolderStackPopup::Scroll(int rows)
+{
+    if (closing_ || place_.fan || folders_.empty())
+        return;
+    const size_t next = StackScrollOffset(offset_, rows, folders_.size(), place_.items.size());
+    if (next == offset_)
+        return;
+    offset_ = next;
+    hover_ = pressed_ = sel_ = -1;
+    hoverAnim_.clear();
+    surface_.Invalidate();
+}
+
 void FolderStackPopup::Place(bool show)
 {
     MONITORINFO mi{sizeof(mi)};
@@ -106,15 +121,20 @@ void FolderStackPopup::Place(bool show)
     if (folders_.empty()) {
         place_ = ColumnPlacement(bar_, entry_, mi.rcWork, scale, edge, 2);
         place_.items.clear();
-    } else if (fan_) {
+    } else if (fan_ && folders_.size() <= std::min(maxVisible_, size_t(8))) {
         std::vector<float> widths;
         widths.reserve(folders_.size());
         for (const auto& f : folders_)
             widths.push_back(dwrite_ ? MeasureUiText(dwrite_.get(), f.name, kLabelFont, DWRITE_FONT_WEIGHT_NORMAL) : 120.f);
         place_ = FanPlacement(bar_, entry_, mi.rcWork, scale, edge, widths);
+        if (place_.items.size() < folders_.size())
+            place_ = ColumnPlacement(bar_, entry_, mi.rcWork, scale, edge, std::min(folders_.size(), std::min(maxVisible_, size_t(8))), kHeader, kFooter, true);
     } else {
-        place_ = ColumnPlacement(bar_, entry_, mi.rcWork, scale, edge, folders_.size());
+        place_ = ColumnPlacement(bar_, entry_, mi.rcWork, scale, edge, std::min(folders_.size(), std::min(maxVisible_, size_t(8))), kHeader, kFooter, true);
     }
+    offset_ = std::min(offset_, folders_.size() - std::min(folders_.size(), place_.items.size()));
+    if (place_.fan)
+        offset_ = 0;
     const bool fan = place_.fan && !folders_.empty();
     if (!fan)
         surface_.SetShapes({}); // one card: the whole content
@@ -243,25 +263,32 @@ void FolderStackPopup::PaintColumn(Canvas& c)
     const float w = float(place_.window.right - place_.window.left) / c.scale, h = float(place_.window.bottom - place_.window.top) / c.scale;
     if (c.panel)
         c.Fill(D2D1::RectF(0, 0, w, h), radius_, t.panel);
+    c.Text(title_.empty() ? Tr(L"File Stacks") : title_, D2D1::RectF(18, 8, w - 18, 8 + kHeader), 13, t.subtext);
     const float plateR = std::clamp(radius_ - kStackColumnPad - 2, 6.f, 12.f); // concentric with the card's corners
     for (size_t i = 0; i < place_.items.size(); ++i) {
+        const size_t index = offset_ + i;
         const auto& item = place_.items[i];
         const float e = motion::EaseOut(float((c.now - openedMs_ - kRowStaggerMs * double(i)) / kRowMs));
         if (e < 1)
             c.Continue();
         const D2D1_POINT_2F mid = Centre(item.label);
         c.BeginGroup(e, 1, mid.x, mid.y, 0, 6 * (1 - e));
-        const float hv = Hover(c, int(i), hover_ == int(i) || sel_ == int(i));
+        const float hv = Hover(c, int(index), hover_ == int(index) || sel_ == int(index));
         const D2D1_RECT_F plate = D2D1::RectF(item.label.left + 2, item.label.top + 2, item.label.right - 2, item.label.bottom - 2);
         if (hv > 0.001f)
             c.Fill(plate, plateR, Alpha(t.hover, hv));
-        if (pressed_ == int(i))
+        if (pressed_ == int(index))
             c.Fill(plate, plateR, t.press);
-        PaintIcon(c, i, item.icon, 1);
-        c.Text(folders_[i].name, D2D1::RectF(item.icon.right + 12, item.label.top, item.label.right - 12, item.label.bottom), kRowFont,
-               folders_[i].missing ? t.subtext : t.text);
+        PaintIcon(c, index, item.icon, 1);
+        c.Text(folders_[index].name, D2D1::RectF(item.icon.right + 12, item.label.top, item.label.right - 12, item.label.bottom), kRowFont,
+               folders_[index].missing ? t.subtext : t.text);
         c.EndGroup();
     }
+    const float y = h - kStackColumnPad - kFooter;
+    c.Glyph(L"\uE70E", D2D1::RectF(12, y, 42, y + kFooter), 11, offset_ ? t.text : t.subtext);
+    c.Text(TrFormat(L"%d–%d of %d", int(offset_ + 1), int(offset_ + place_.items.size()), int(folders_.size())), D2D1::RectF(52, y, w - 42, y + kFooter), 12,
+           t.subtext);
+    c.Glyph(L"\uE70D", D2D1::RectF(w - 42, y, w - 12, y + kFooter), 11, offset_ + place_.items.size() < folders_.size() ? t.text : t.subtext);
 }
 
 void FolderStackPopup::PaintEmpty(Canvas& c)
@@ -282,6 +309,15 @@ int FolderStackPopup::HitAt(POINT pt) const
     const float s = surface_.Scale(), x = float(pt.x) / s, y = float(pt.y) / s;
     if (folders_.empty())
         return In(ManageButton(place_, s), x, y) ? kManage : -1;
+    if (!place_.fan) {
+        const float w = float(place_.window.right - place_.window.left) / s, h = float(place_.window.bottom - place_.window.top) / s;
+        if (y >= h - kStackColumnPad - kFooter && y < h - kStackColumnPad) {
+            if (x >= 12 && x <= 42 && offset_ > 0)
+                return kPrevious;
+            if (x >= w - 42 && x <= w - 12 && offset_ + place_.items.size() < folders_.size())
+                return kNext;
+        }
+    }
     for (size_t i = 0; i < place_.items.size(); ++i) {
         const auto& item = place_.items[i];
         // The capsule is tilted: the point turned back about its centre.
@@ -289,7 +325,7 @@ int FolderStackPopup::HitAt(POINT pt) const
         const float cs = std::cos(item.tilt), sn = std::sin(item.tilt);
         const float lx = o.x + (x - o.x) * cs + (y - o.y) * sn, ly = o.y - (x - o.x) * sn + (y - o.y) * cs;
         if (In(item.label, lx, ly) || In(item.icon, x, y))
-            return int(i);
+            return int(offset_ + i);
     }
     return -1;
 }
@@ -306,6 +342,11 @@ bool FolderStackPopup::Message(UINT m, WPARAM w, LPARAM l, LRESULT&)
 {
     const POINT pt{GET_X_LPARAM(l), GET_Y_LPARAM(l)};
     switch (m) {
+    case WM_MOUSEWHEEL:
+        wheelDelta_ += GET_WHEEL_DELTA_WPARAM(w);
+        Scroll(-wheelDelta_ / WHEEL_DELTA * 3);
+        wheelDelta_ %= WHEEL_DELTA;
+        return true;
     case WM_TIMER:
         if (w != kCloseTimer)
             return false;
@@ -356,6 +397,8 @@ bool FolderStackPopup::Message(UINT m, WPARAM w, LPARAM l, LRESULT&)
             Close();
             if (onManageFolders)
                 onManageFolders();
+        } else if (same && (h == kPrevious || h == kNext)) {
+            Scroll(h == kPrevious ? -int(place_.items.size()) : int(place_.items.size()));
         } else if (same) {
             Activate(size_t(h), m == WM_MBUTTONUP);
         }
@@ -370,17 +413,25 @@ bool FolderStackPopup::Key(WPARAM key)
 {
     if (closing_)
         return false;
-    const int n = int(place_.items.size());
+    const int n = int(folders_.size());
     // Up the fan or the column away from a bottom bar, down it from a top one.
-    const int away = EdgeOf(bar_) == BarEdge::Top ? VK_DOWN : VK_UP, toward = away == VK_UP ? VK_DOWN : VK_UP;
+    const int away = !place_.fan || EdgeOf(bar_) == BarEdge::Top ? VK_DOWN : VK_UP, toward = away == VK_UP ? VK_DOWN : VK_UP;
     if (key == VK_ESCAPE)
         Close();
     else if ((key == WPARAM(away) || key == WPARAM(toward)) && n > 0)
         sel_ = std::clamp(sel_ < 0 ? 0 : sel_ + (key == WPARAM(away) ? 1 : -1), 0, n - 1);
-    else if (key == VK_RETURN && sel_ >= 0)
+    else if ((key == VK_HOME || key == VK_END || key == VK_PRIOR || key == VK_NEXT) && n > 0) {
+        if (key == VK_HOME || key == VK_END)
+            sel_ = key == VK_HOME ? 0 : n - 1;
+        else
+            sel_ = std::clamp(std::max(sel_, 0) + (key == VK_PRIOR ? -1 : 1) * int(place_.items.size()), 0, n - 1);
+    } else if (key == VK_RETURN && sel_ >= 0)
         Activate(size_t(sel_), false);
     else
         return false;
+    if (sel_ >= 0 && !place_.fan && !place_.items.empty()) {
+        offset_ = StackSelectionOffset(offset_, size_t(sel_), folders_.size(), place_.items.size());
+    }
     surface_.Invalidate();
     return true;
 }

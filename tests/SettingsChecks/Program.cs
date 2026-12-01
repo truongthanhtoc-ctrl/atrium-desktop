@@ -11,6 +11,8 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Atrium.Settings;
 
+StackGroupChecks.Run();
+
 static void Require(bool condition, string message)
 {
     if (!condition) throw new InvalidOperationException(message);
@@ -360,6 +362,7 @@ foreach (var (k, node) in schemaKeys)
         "tint" => "#123456",
         "language" => "en",
         "stringArray" => new JsonArray("a.exe"),
+        "stackGroups" => new JsonArray(new JsonObject { ["name"] = "Projects", ["folders"] = new JsonArray(@"C:\Projects"), ["files"] = new JsonArray() }),
         "pins" => new JsonArray(new JsonObject { ["name"] = "App", ["path"] = @"C:\app.exe", ["args"] = "--x", ["aumid"] = "", ["multipleWindows"] = true }),
         _ => throw new InvalidOperationException($"Unknown schema type for {k}")
     };
@@ -400,6 +403,20 @@ foreach (var (k, node) in schemaKeys)
                 for (int idx = 0; idx < maxItems + 3; idx++) over.Add($" item{idx} ");
                 Add("overMax", over);
             }
+            break;
+        case "stackGroups":
+            Add("empty", new JsonArray()); Add("bad", false); Add("null", null);
+            Add("mixed", new JsonArray(3, "bad", new JsonObject { ["name"] = " " },
+                new JsonObject
+                {
+                    ["name"] = " Office ",
+                    ["folders"] = new JsonArray(@" C:\Docs\ ", "c:/docs", ""),
+                    ["files"] = new JsonArray(@"C:\Plan.pdf"),
+                }));
+            var overGroups = new JsonArray();
+            for (int i = 0; i < 8; i++)
+                overGroups.Add(new JsonObject { ["name"] = new string('x', 70), ["folders"] = new JsonArray(), ["files"] = new JsonArray() });
+            Add("overMax", overGroups);
             break;
         case "pins":
             Add("empty", new JsonArray());
@@ -496,6 +513,9 @@ static void AssertSchemaCompliance(string label, JsonObject cs, JsonObject schem
             "string" or "language" => hasKey && val is JsonValue sv && sv.TryGetValue(out string? _),
             "stringArray" => hasKey && val is JsonArray sa && sa.All(e => e is JsonValue jv && jv.TryGetValue(out string? _)) &&
                 (s["maxCount"] is null || sa.Count <= s["maxCount"]!.GetValue<int>()),
+            "stackGroups" => hasKey && val is JsonArray ga && ga.Count <= 5 && ga.All(g => g is JsonObject go &&
+                go["name"] is JsonValue gn && gn.TryGetValue(out string? name) && name.Length is > 0 and <= 64 &&
+                go["folders"] is JsonArray gf && gf.Count <= 32 && go["files"] is JsonArray gfiles && gfiles.Count <= 32),
             "pins" => (!hasKey || val is null)
                 ? s["optional"]?.GetValue<bool>() == true
                 : val is JsonArray pa && pa.Count <= (s["maxCount"]?.GetValue<int>() ?? 64),

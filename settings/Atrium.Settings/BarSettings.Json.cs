@@ -128,6 +128,10 @@ internal sealed partial class BarSettings
         o["nowPlayingApps"] = ToStringArray(NowPlayingApps);
         o["folderStacks"] = ToStringArray(FolderStacks);
         o["folderStackFiles"] = ToStringArray(FolderStackFiles);
+        var stackGroups = new JsonArray();
+        foreach (var group in FolderStackGroups)
+            stackGroups.Add(new JsonObject { ["name"] = group.Name, ["folders"] = ToStringArray(group.Folders), ["files"] = ToStringArray(group.Files) });
+        o["folderStackGroups"] = stackGroups;
         o["controlModules"] = ToStringArray(ControlModules);
         if (StartSize.Length > 0)
             o["startSize"] = StartSize;
@@ -381,5 +385,20 @@ internal sealed partial class BarSettings
         s.FolderStackMax = (int)Math.Round(Math.Clamp(rawMax, 4, 24), MidpointRounding.AwayFromZero);
         s.FolderStacks = ReadUniquePaths(o, "folderStacks", f.FolderStacks, trimTrailingSlashes: true, 32);
         s.FolderStackFiles = ReadUniquePaths(o, "folderStackFiles", f.FolderStackFiles, trimTrailingSlashes: false, 32);
+        s.FolderStackGroups = [];
+        var groups = o?["folderStackGroups"] as JsonArray ?? f.ToJson()["folderStackGroups"]!.AsArray();
+        foreach (var node in groups)
+        {
+            if (node is not JsonObject group || group["name"] is not JsonValue nameValue || !nameValue.TryGetValue(out string? raw)) continue;
+            string name = raw?.Trim(' ', '\t', '\r', '\n', '\v', '\f') ?? "";
+            if (name.Length == 0) continue;
+            s.FolderStackGroups.Add(new FolderStackGroup
+            {
+                Name = name[..Math.Min(name.Length, 64)],
+                Folders = ReadUniquePaths(group, "folders", null, trimTrailingSlashes: true, 32),
+                Files = ReadUniquePaths(group, "files", null, trimTrailingSlashes: false, 32),
+            });
+            if (s.FolderStackGroups.Count == 5) break;
+        }
     }
 }

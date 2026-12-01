@@ -310,6 +310,17 @@ void BarPainter::DrawItem(ID2D1DeviceContext2* d2d, const BarScene& scene, const
                 DrawAppBadge(d2d, dwrite_.get(), f, brush, scene, iconArea, size, it.badge, m.appear);
         }
     }
+    if (it.key.starts_with(L"#stacks:") && it.key.size() == 9) {
+        // A quiet ordinal distinguishes independent stacks without notification-colored badges.
+        const std::wstring number(1, wchar_t(L'1' + it.key.back() - L'0'));
+        const float h = size * 0.48f;
+        const auto box = D2D1::RectF(iconArea.right - h, iconArea.bottom - h, iconArea.right + h * 0.15f, iconArea.bottom + h * 0.15f);
+        brush->SetColor(ink.r < 0.5f ? D2D1::ColorF(0.92f, 0.94f, 0.96f, m.appear) : D2D1::ColorF(0.16f, 0.18f, 0.20f, m.appear));
+        d2d->FillRoundedRectangle(D2D1::RoundedRect(box, h * 0.25f, h * 0.25f), brush);
+        brush->SetColor(ink);
+        if (auto* f = Format(h * 0.8f, DWRITE_FONT_WEIGHT_SEMI_BOLD))
+            DrawUiText(d2d, dwrite_.get(), number, f, box, brush);
+    }
     d2d->SetTransform(D2D1::Matrix3x2F::Identity());
 
     if (m.dot > 0.01f && lift < 0.99f) {

@@ -1,6 +1,7 @@
 // The bar's own entries: where the right-hand group goes, what a click on one opens, their tooltips.
 #include "bar.h"
 #include "bar_entries.h"
+#include "folder_stack_groups.h"
 
 #include "localization.h"
 
@@ -64,7 +65,7 @@ void Bar::ClickEntry(const std::wstring& key)
     for (auto [k, f] : {std::pair{kClockKey, &onClockClick}, {kDesktopKey, &onDesktopClick}, {kImeKey, &onImeClick}})
         if (key == k && *f)
             (*f)();
-    if ((key == kLaunchpadKey || key == kMusicKey || key == kStacksKey) && onExtraClick)
+    if ((key == kLaunchpadKey || key == kMusicKey || IsStackEntry(key)) && onExtraClick)
         onExtraClick(key, anchor);
 }
 
@@ -100,7 +101,10 @@ std::wstring Bar::TooltipText(const std::wstring& key) const
     if (key == kMusicKey)
         return musicTip_.empty() ? std::wstring(Tr(L"Now Playing")) : musicTip_;
     if (key == kStacksKey)
-        return Tr(L"File Stacks");
+        return Tr(settings_.folderStackGroups.empty() ? L"File Stacks" : L"Ungrouped");
+    for (const auto& entry : FolderStackEntries(settings_))
+        if (entry.key == key)
+            return entry.name;
     if (key == kNotifyKey) {
         if (dnd_)
             return unread_ ? TrFormat(L"%d unread notifications · Do Not Disturb", int(unread_)) : Tr(L"Notifications · Do Not Disturb");
@@ -136,7 +140,7 @@ std::wstring Bar::TooltipText(const std::wstring& key) const
 }
 // The right-hand group on the scene: each entry a plate (the status entry and Show Desktop as wide as
 // they are), its hit cell splitting the gaps; the last one reaches to the bar's very end.
-void Bar::PlaceRight(BarScene& scene, const std::array<RightEntry, 8>& right, const EntryMetrics& m, float timePx, float datePx)
+void Bar::PlaceRight(BarScene& scene, const std::vector<RightEntry>& right, const EntryMetrics& m, float timePx, float datePx)
 {
     const RightEntry* last = nullptr;
     for (const auto& e : right)

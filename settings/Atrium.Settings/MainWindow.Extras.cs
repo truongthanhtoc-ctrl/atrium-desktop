@@ -15,7 +15,7 @@ public sealed partial class MainWindow
 {
     private const int NowPlayingPage = 15, StacksPage = 16, LaunchpadPage = 17;
     private static readonly string[] MotionTags = ["off", "subtle", "normal", "vivid"];
-    private static readonly int[] StackMaxima = [8, 12, 16, 24];
+    private static readonly int[] StackMaxima = [4, 6, 8];
 
     private StackPanel? _npMain, _npSide, _stMain, _stSide, _lpMain, _lpSide;
     private Border? _npStage, _stStage, _lpStage;
@@ -63,6 +63,7 @@ public sealed partial class MainWindow
         CenterStack.Children.Insert(at, _npMain);
         _npSide = BuildNowPlayingSide();
         _stSide = BuildStacksSide();
+        _stMain.Children.Add(BuildStackGroupsEditor());
         _stMain.Children.Add(BuildStacksGroup(isFile: false));
         _stMain.Children.Add(BuildStacksGroup(isFile: true));
         _npMain.Children.Add(BuildPlayers());
@@ -147,7 +148,8 @@ public sealed partial class MainWindow
         var invariant = System.Globalization.CultureInfo.InvariantCulture;
         _stMax = Segments("stackmax", [.. StackMaxima.Select(n => (n.ToString(System.Globalization.CultureInfo.CurrentCulture), n.ToString(invariant)))],
             tag => CurrentSettings.FolderStackMax = int.Parse(tag, System.Globalization.CultureInfo.InvariantCulture));
-        return Side("File Stacks", _stSwitch, Row("Opens as", _stLayout), Row("Shows at most", _stMax));
+        return Side("File Stacks", _stSwitch, Row("Opens as", _stLayout), Row("Fan threshold", _stMax),
+            new TextBlock { Text = Loc.T("Long stacks use a compact list. Scroll or use the arrows to see every item."), TextWrapping = TextWrapping.Wrap });
     }
 
     // The folders and files, under the picture as the taskbar's pinned apps are under theirs: a
@@ -276,6 +278,7 @@ public sealed partial class MainWindow
         Check(_stLayout, s.FolderStackLayout == "column" ? "column" : "fan");
         int max = StackMaxima.MinBy(n => Math.Abs(n - s.FolderStackMax));
         Check(_stMax, max.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        RefreshStackGroups();
         FillStackList(isFile: false);
         FillStackList(isFile: true);
         _loading = was;
@@ -283,7 +286,15 @@ public sealed partial class MainWindow
 
     // ---- The stack's folders and files ----
 
-    private List<string> StackItems(bool isFile) => isFile ? CurrentSettings.FolderStackFiles : CurrentSettings.FolderStacks;
+    private List<string> StackItems(bool isFile)
+    {
+        if (_selectedStackGroup >= 0 && _selectedStackGroup < CurrentSettings.FolderStackGroups.Count)
+        {
+            var group = CurrentSettings.FolderStackGroups[_selectedStackGroup];
+            return isFile ? group.Files : group.Folders;
+        }
+        return isFile ? CurrentSettings.FolderStackFiles : CurrentSettings.FolderStacks;
+    }
 
     private void FillStackList(bool isFile)
     {
@@ -428,6 +439,7 @@ public sealed partial class MainWindow
         };
         ToolTipService.SetToolTip(text, path);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        buttons.Children.Add(StackMoveButton(index, isFile));
         foreach (var (glyph, label, move, size) in new[] { ("\uE70E", "Move up", -1, 13), ("\uE70D", "Move down", 1, 13), ("\uE711", "Remove", 0, 12) })
         {
             var button = new Button

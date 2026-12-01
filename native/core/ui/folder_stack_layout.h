@@ -44,6 +44,24 @@ constexpr float kStackMargin = 16;       // around the fan inside the window: ro
 constexpr float kStackTilt = 0.6f;       // of the arc's own turn: how far the names lean with it
 constexpr float kStackColumnW = 264, kStackRowH = 44, kStackColumnPad = 8, kStackColumnIcon = 26;
 
+inline size_t StackScrollOffset(size_t offset, int delta, size_t total, size_t visible)
+{
+    const int last = int(total - std::min(total, visible));
+    return size_t(std::clamp(int(std::min(offset, total)) + delta, 0, last));
+}
+
+inline size_t StackSelectionOffset(size_t offset, size_t selection, size_t total, size_t visible)
+{
+    if (visible == 0 || total == 0)
+        return 0;
+    selection = std::min(selection, total - 1);
+    if (selection < offset)
+        offset = selection;
+    else if (selection >= offset + visible)
+        offset = selection - visible + 1;
+    return StackScrollOffset(offset, 0, total, visible);
+}
+
 inline float StackLabelWidth(float textW) { return std::clamp(textW + 2 * kStackLabelPadX, kStackLabelMinW, kStackLabelMaxW); }
 
 // How far the arc has leaned sideways `rise` DIP above its foot.
@@ -51,13 +69,14 @@ inline float StackLean(float rise) { return kStackFanRadius - std::sqrt(std::max
 
 // The column: a card centred on the entry along the bar, kStackGap off the bar's glass, inside the
 // work area; as many rows as fit.
-inline StackPlacement ColumnPlacement(RECT bar, RECT entry, RECT work, float scale, BarEdge edge, size_t count)
+inline StackPlacement ColumnPlacement(RECT bar, RECT entry, RECT work, float scale, BarEdge edge, size_t count, float header = 0, float footer = 0,
+                                      bool topDown = false)
 {
     StackPlacement p;
     const float gap = kStackGap * scale, w = kStackColumnW * scale;
     const float room = float(Vertical(edge) ? work.bottom - work.top : edge == BarEdge::Top ? work.bottom - bar.bottom : bar.top - work.top) - 2 * gap;
-    const size_t rows = std::min(count, size_t(std::max(1.f, (room / scale - 2 * kStackColumnPad) / kStackRowH)));
-    const float h = (2 * kStackColumnPad + float(rows) * kStackRowH) * scale;
+    const size_t rows = std::min(count, size_t(std::max(1.f, (room / scale - 2 * kStackColumnPad - header - footer) / kStackRowH)));
+    const float h = (2 * kStackColumnPad + header + footer + float(rows) * kStackRowH) * scale;
     const float ex = float(entry.left + entry.right) / 2, ey = float(entry.top + entry.bottom) / 2;
     float left = 0, top = 0;
     if (Vertical(edge)) {
@@ -71,8 +90,8 @@ inline StackPlacement ColumnPlacement(RECT bar, RECT entry, RECT work, float sca
     p.origin = D2D1::Point2F((ex - left) / scale, (ey - top) / scale);
     for (size_t i = 0; i < rows; ++i) {
         // Nearest the bar first: from the bottom up over a bottom bar, from the top down elsewhere.
-        const size_t slot = edge == BarEdge::Bottom ? rows - 1 - i : i;
-        const float y = kStackColumnPad + float(slot) * kStackRowH;
+        const size_t slot = !topDown && edge == BarEdge::Bottom ? rows - 1 - i : i;
+        const float y = kStackColumnPad + header + float(slot) * kStackRowH;
         StackItemPlace item;
         item.label = D2D1::RectF(kStackColumnPad, y, kStackColumnW - kStackColumnPad, y + kStackRowH);
         item.icon = D2D1::RectF(kStackColumnPad + 10, y + (kStackRowH - kStackColumnIcon) / 2, kStackColumnPad + 10 + kStackColumnIcon,

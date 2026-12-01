@@ -37,7 +37,10 @@ public:
     {
         fan_ = fan;
         maxVisible_ = maxVisible;
+        if (Visible())
+            Place(false);
     }
+    void SetTitle(std::wstring title) { title_ = std::move(title); }
     void SetRadius(float dip)
     {
         radius_ = dip;
@@ -55,6 +58,8 @@ private:
     bool Message(UINT m, WPARAM w, LPARAM l, LRESULT& result);
     bool Key(WPARAM key);
     void Activate(size_t i, bool newWindow);
+    void Scroll(int rows);
+    void ReadFolders();
     int HitAt(POINT pt) const; // the folder under a content point (px); -1 none, -2 the empty stack's button
     float Hover(Canvas& c, int id, bool on);
     // The fan's progress for folder i: 0 in the entry .. 1 in its place (past 1 while overshooting).
@@ -65,6 +70,9 @@ private:
     FolderStackModel& model_;
     winrt::com_ptr<IDWriteFactory> dwrite_;
     std::vector<StackFolder> folders_;
+    std::wstring title_;
+    size_t offset_ = 0;
+    int wheelDelta_ = 0;
     StackPlacement place_;
     RECT entry_{}, bar_{};
     bool fan_ = true;

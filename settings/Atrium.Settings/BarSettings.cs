@@ -18,6 +18,16 @@ internal sealed record PinnedApp(string Name, string Path, string Args, string A
 }
 
 // Mirrors native/core/settings.h (same keys, ranges and presets). Lengths in DIP.
+internal sealed class FolderStackGroup
+{
+    public string Name { get; set; } = "";
+    public List<string> Folders { get; set; } = [];
+    public List<string> Files { get; set; } = [];
+    public bool SameAs(FolderStackGroup other) => Name == other.Name &&
+        Folders.SequenceEqual(other.Folders, StringComparer.OrdinalIgnoreCase) &&
+        Files.SequenceEqual(other.Files, StringComparer.OrdinalIgnoreCase);
+}
+
 internal sealed partial class BarSettings
 {
     public const int CurrentVersion = 2;
@@ -77,6 +87,7 @@ internal sealed partial class BarSettings
     public int FolderStackMax { get; set; } = 8;
     public List<string> FolderStacks { get; set; } = [];
     public List<string> FolderStackFiles { get; set; } = [];
+    public List<FolderStackGroup> FolderStackGroups { get; set; } = [];
     public string TextColor { get; set; } = "auto"; // auto | light | dark
     public string Language { get; set; } = "auto"; // auto (follow Windows) | a locale tag: en, zh-Hans, ...
     public string AutoHide { get; set; } = "fullscreen"; // never | fullscreen | always
@@ -186,6 +197,10 @@ internal sealed partial class BarSettings
         copy.NowPlayingApps = [.. NowPlayingApps];
         copy.FolderStacks = [.. FolderStacks];
         copy.FolderStackFiles = [.. FolderStackFiles];
+        copy.FolderStackGroups = [.. FolderStackGroups.Select(group => new FolderStackGroup
+        {
+            Name = group.Name, Folders = [.. group.Folders], Files = [.. group.Files],
+        })];
         copy.ControlModules = [.. ControlModules];
         return copy;
     }
@@ -214,6 +229,7 @@ internal sealed partial class BarSettings
         FolderStackLayout == o.FolderStackLayout && FolderStackMax == o.FolderStackMax &&
         FolderStacks.SequenceEqual(o.FolderStacks, StringComparer.OrdinalIgnoreCase) &&
         FolderStackFiles.SequenceEqual(o.FolderStackFiles, StringComparer.OrdinalIgnoreCase) &&
+        FolderStackGroups.Count == o.FolderStackGroups.Count && FolderStackGroups.Zip(o.FolderStackGroups).All(pair => pair.First.SameAs(pair.Second)) &&
         TextColor == o.TextColor && Language == o.Language && AutoHide == o.AutoHide &&
         BarDodge == o.BarDodge && BarReserve == o.BarReserve && BarFullscreenHide == o.BarFullscreenHide &&
         BarEdge == o.BarEdge && StatusStyle == o.StatusStyle && ControlModules.SequenceEqual(o.ControlModules) && NotifyTimeout == o.NotifyTimeout &&

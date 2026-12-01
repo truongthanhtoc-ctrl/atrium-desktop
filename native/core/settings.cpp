@@ -196,6 +196,20 @@ void ReadExtrasSettingsJson(const json::JsonObject& o, Settings& s)
     }
     ReadStringArrayJson(o, L"folderStacks", s.folderStacks);
     ReadStringArrayJson(o, L"folderStackFiles", s.folderStackFiles);
+    if (o.HasKey(L"folderStackGroups") && o.GetNamedValue(L"folderStackGroups").ValueType() == json::JsonValueType::Array) {
+        s.folderStackGroups.clear();
+        for (const auto& value : o.GetNamedArray(L"folderStackGroups")) {
+            if (value.ValueType() != json::JsonValueType::Object)
+                continue;
+            const auto group = value.GetObject();
+            if (!group.HasKey(L"name") || group.GetNamedValue(L"name").ValueType() != json::JsonValueType::String)
+                continue;
+            FolderStackGroup item{std::wstring(group.GetNamedString(L"name"))};
+            ReadStringArrayJson(group, L"folders", item.folders);
+            ReadStringArrayJson(group, L"files", item.files);
+            s.folderStackGroups.push_back(std::move(item));
+        }
+    }
 }
 
 void NormalizeStringList(std::vector<std::wstring>& list, size_t maxCount = SIZE_MAX)
@@ -348,6 +362,15 @@ void WriteExtrasJson(const json::JsonObject& o, const Settings& s)
     o.SetNamedValue(L"folderStackMax", json::JsonValue::CreateNumberValue(s.folderStackMax));
     WriteStringArrayJson(o, L"folderStacks", s.folderStacks);
     WriteStringArrayJson(o, L"folderStackFiles", s.folderStackFiles);
+    json::JsonArray groups;
+    for (const auto& group : s.folderStackGroups) {
+        json::JsonObject item;
+        item.SetNamedValue(L"name", json::JsonValue::CreateStringValue(group.name));
+        WriteStringArrayJson(item, L"folders", group.folders);
+        WriteStringArrayJson(item, L"files", group.files);
+        groups.Append(item);
+    }
+    o.SetNamedValue(L"folderStackGroups", groups);
 }
 
 void WriteSystemJson(const json::JsonObject& o, const Settings& s)
@@ -512,6 +535,19 @@ void Settings::Clamp()
     NormalizeStringList(nowPlayingApps, 64);
     NormalizeFolderStacks(folderStacks, 32, true);
     NormalizeFolderStacks(folderStackFiles, 32, false);
+    std::vector<FolderStackGroup> groups;
+    for (auto& group : folderStackGroups) {
+        const auto first = group.name.find_first_not_of(L" \t\r\n\v\f");
+        if (first == std::wstring::npos)
+            continue;
+        group.name = group.name.substr(first, group.name.find_last_not_of(L" \t\r\n\v\f") - first + 1).substr(0, 64);
+        NormalizeFolderStacks(group.folders, 32, true);
+        NormalizeFolderStacks(group.files, 32, false);
+        groups.push_back(std::move(group));
+        if (groups.size() == 5)
+            break;
+    }
+    folderStackGroups = std::move(groups);
     NormalizeControlModules(controlModules);
     if (pins && pins->size() > 64)
         pins->resize(64);

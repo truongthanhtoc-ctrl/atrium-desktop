@@ -1118,6 +1118,19 @@
   "Show start button on the taskbar": "Görev çubuğunda Başlat düğmesini göster",
   "Hide app names": "Uygulama adlarını gizle",
   "Hide app names in Start menu": "Başlat menüsünde uygulama adlarını gizle",
-  "Hide app names in Launchpad": "Launchpad'de uygulama adlarını gizle"
+  "Hide app names in Launchpad": "Launchpad'de uygulama adlarını gizle",
+  "Stack group": "Yığın grubu",
+  "New stack…": "Yeni yığın…",
+  "Rename…": "Yeniden adlandır…",
+  "Remove group…": "Grubu kaldır…",
+  "Group name": "Grup adı",
+  "Ungrouped": "Gruplanmamış",
+  "Move to": "Taşı",
+  "Fan threshold": "Yelpaze sınırı",
+  "Give each category its own taskbar icon. Choose a group to manage its folders and files.": "Her kategorinin kendi görev çubuğu simgesi olur. Klasör ve dosyaları yönetmek için bir grup seçin.",
+  "Long stacks use a compact list. Scroll or use the arrows to see every item.": "Uzun yığınlar kompakt liste kullanır. Tüm öğeleri görmek için kaydırın veya okları kullanın.",
+  "Its items will return to Ungrouped. Files on disk stay in place.": "Öğeler Gruplanmamış grubuna döner. Diskteki dosyalar yerinde kalır.",
+  "Ungrouped is full. Move some items to another group first.": "Gruplanmamış grubu dolu. Önce bazı öğeleri başka bir gruba taşıyın.",
+  "%d–%d of %d": "%d–%d / %d"
  }
 }

@@ -1118,6 +1118,19 @@
   "Show start button on the taskbar": "Показывать кнопку Пуск на панели задач",
   "Hide app names": "Скрыть названия приложений",
   "Hide app names in Start menu": "Скрыть названия приложений в меню Пуск",
-  "Hide app names in Launchpad": "Скрыть названия приложений в «Запуске»"
+  "Hide app names in Launchpad": "Скрыть названия приложений в «Запуске»",
+  "Stack group": "Группа стопки",
+  "New stack…": "Новая стопка…",
+  "Rename…": "Переименовать…",
+  "Remove group…": "Удалить группу…",
+  "Group name": "Название группы",
+  "Ungrouped": "Без группы",
+  "Move to": "Переместить в",
+  "Fan threshold": "Предел веера",
+  "Give each category its own taskbar icon. Choose a group to manage its folders and files.": "У каждой категории свой значок на панели задач. Выберите группу для управления папками и файлами.",
+  "Long stacks use a compact list. Scroll or use the arrows to see every item.": "Длинные стопки открываются компактным списком. Прокрутите или используйте стрелки для просмотра всех элементов.",
+  "Its items will return to Ungrouped. Files on disk stay in place.": "Элементы вернутся в «Без группы». Файлы на диске останутся на месте.",
+  "Ungrouped is full. Move some items to another group first.": "Группа «Без группы» заполнена. Сначала переместите часть элементов в другую группу.",
+  "%d–%d of %d": "%d–%d из %d"
  }
 }

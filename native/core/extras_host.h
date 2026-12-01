@@ -6,6 +6,7 @@
 #pragma once
 
 #include "render/music_bars.h"
+#include "folder_stack_groups.h"
 #include "shell/folder_stacks.h"
 #include "shell/media_session.h"
 #include "ui/folder_stack_popup.h"
@@ -69,8 +70,16 @@ private:
     std::shared_ptr<std::atomic<bool>> wakeQueued_{std::make_shared<std::atomic<bool>>(false)};
     Launchpad launchpad_;
     NowPlayingCard card_;
-    FolderStackModel stackModel_;
-    FolderStackPopup stacks_;
+    struct StackHost {
+        FolderStackEntry entry;
+        FolderStackModel model;
+        FolderStackPopup popup;
+        StackHost(HINSTANCE instance, HWND host, UINT message, FolderStackEntry value) : entry(std::move(value)), model(host, message), popup(instance, model)
+        {
+        }
+    };
+    HINSTANCE instance_;
+    std::vector<std::unique_ptr<StackHost>> stacks_;
     std::unique_ptr<MediaSessionWatcher> media_;
     MediaSnapshot last_;
     bool musicOn_ = false, musicShown_ = false, stacksOn_ = false, launchpadOn_ = false;
@@ -78,6 +87,8 @@ private:
     std::optional<bool> samplingActive_;
     std::vector<std::wstring> lastFolderStacks_;
     std::vector<std::wstring> lastFolderStackFiles_;
+    std::vector<FolderStackGroup> lastStackGroups_;
+    std::wstring lastStackKey_;
     Bar* lastBar_ = nullptr;
 };
 
